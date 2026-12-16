@@ -1,6 +1,6 @@
 name: Publish npm
 
-# One release entry point: test -> npm (OIDC, no token) -> Official MCP Registry.
+# One release entry point: test -> npm -> Official MCP Registry.
 # The file name is registered as the npm Trusted Publisher; do not rename it.
 
 on:
@@ -95,6 +95,10 @@ jobs:
       # An identical version already on npm is skipped, so a failed registry step
       # can be re-run. Different content or an unclear npm answer stops the job.
       - name: Publish to npm
+        env:
+          # Temporary: used until the npm Trusted Publisher is set up, then remove.
+          # npm stops direct publishing with such tokens around January 2027.
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           set -euo pipefail
           VERSION="$(node -p "require('./package.json').version")"
@@ -105,7 +109,7 @@ jobs:
             "https://registry.npmjs.org/anwani-mcp/$VERSION")"
           case "$STATUS" in
             404)
-              npm publish "$TARBALL" --access public
+              npm publish "$TARBALL" --access public --provenance
               ;;
             200)
               LOCAL="sha512-$(openssl dgst -sha512 -binary "$TARBALL" | base64 | tr -d '\r\n')"

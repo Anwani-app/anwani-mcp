@@ -6,7 +6,7 @@
 - The "Not logged in" error now shows a command that works for npm users.
 - Add install steps for Claude Code, Codex and VS Code.
 - Clearer title, description and keywords for directories.
-- Publish from GitHub Actions with npm Trusted Publishing, then to the Official MCP Registry.
+- Publish from GitHub Actions with build provenance, then to the Official MCP Registry.
 - Add release tests, `SECURITY.md` and this changelog.
 
 ## 1.1.7 (2026-11-19)
