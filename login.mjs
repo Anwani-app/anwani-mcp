@@ -154,7 +154,7 @@ function waitForLoopbackCode(server, expectedState) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       cleanup();
-      reject(new Error('login timed out — run node login.mjs again'));
+      reject(new Error('login timed out — run the login command again'));
     }, LOGIN_TIMEOUT_MS);
 
     function cleanup() {
@@ -222,14 +222,14 @@ async function finishLogin({ code, state, pkce, redirectUri }) {
   await clearPkce();
 
   console.log('');
-  console.log('OK — access token saved for Cursor MCP bridge.');
+  console.log('OK — access token saved for the Anwani MCP bridge.');
   console.log(`token_type: ${tokenPack.token_type || 'Bearer'}`);
   console.log(`expires_in: ${tokenPack.expires_in}`);
   console.log(`scope: ${tokenPack.scope || '(from server)'}`);
   console.log('');
   console.log('Token stored under ~/.anwani-mcp/ (not inside the package).');
   console.log('');
-  console.log('Next: enable the Anwani MCP server in Cursor, then ask it to create an address.');
+  console.log('Next: enable the Anwani MCP server in your AI client, then ask it to create an address.');
 }
 
 async function loginLoopback(pkce) {

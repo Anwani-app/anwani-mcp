@@ -1,9 +1,9 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.Anwani-app/anwani-mcp",
-  "title": "Anwani",
-  "description": "Anwani: digital addressing — permanent 9-digit codes for physical locations.",
-  "version": "1.1.7",
+  "title": "Anwani – Digital Addressing",
+  "description": "Create, manage and share permanent 9-digit address codes for real-world locations.",
+  "version": "1.1.8",
   "websiteUrl": "https://9code.app/ai-agents",
   "icons": [
     {
@@ -25,7 +25,7 @@
     {
       "registryType": "npm",
       "identifier": "anwani-mcp",
-      "version": "1.1.7",
+      "version": "1.1.8",
       "transport": {
         "type": "stdio"
       }

@@ -1,23 +1,129 @@
 name: Publish npm
 
+# One release entry point: test -> npm (OIDC, no token) -> Official MCP Registry.
+# The file name is registered as the npm Trusted Publisher; do not rename it.
+
 on:
   release:
     types: [published]
   workflow_dispatch:
 
+concurrency:
+  group: publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
+  test:
+    # Pre-releases are never published: npm would tag them as `latest`.
+    if: >-
+      (github.event_name == 'release' && !github.event.release.prerelease) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Check the commit is on main
+        run: |
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "::error::This commit is not on main; refusing to publish"
+            exit 1
+          fi
+
+      - name: Check release tag matches package version
+        if: github.event_name == 'release'
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          VERSION="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::Release tag $TAG does not match package.json version $VERSION"
+            exit 1
+          fi
+
+      - name: Test
+        run: npm test
+
   publish:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      id-token: write
+      id-token: write # npm Trusted Publishing + MCP Registry login
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.34
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '22'
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org'
-      - name: Publish anwani-mcp
-        run: npm publish --access public
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          package-manager-cache: false
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          cd "$RUNNER_TEMP"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+
+      - name: Validate server.json
+        run: '"$RUNNER_TEMP/mcp-publisher" validate'
+
+      # An identical version already on npm is skipped, so a failed registry step
+      # can be re-run. Different content or an unclear npm answer stops the job.
+      - name: Publish to npm
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          TARBALL="$RUNNER_TEMP/anwani-mcp-$VERSION.tgz"
+          META="$RUNNER_TEMP/npm-version.json"
+          npm pack --pack-destination "$RUNNER_TEMP"
+          STATUS="$(curl --silent --show-error --retry 5 --output "$META" --write-out '%{http_code}' \
+            "https://registry.npmjs.org/anwani-mcp/$VERSION")"
+          case "$STATUS" in
+            404)
+              npm publish "$TARBALL" --access public
+              ;;
+            200)
+              LOCAL="sha512-$(openssl dgst -sha512 -binary "$TARBALL" | base64 | tr -d '\r\n')"
+              REMOTE="$(node -p 'JSON.parse(fs.readFileSync(process.argv[1], "utf8")).dist.integrity' "$META")"
+              if [ "$LOCAL" != "$REMOTE" ]; then
+                echo "::error::anwani-mcp@$VERSION is on npm with different content; bump the version"
+                exit 1
+              fi
+              echo "::notice::anwani-mcp@$VERSION is already on npm with identical content; skipping"
+              ;;
+            *)
+              echo "::error::npm registry answered HTTP $STATUS; not publishing"
+              exit 1
+              ;;
+          esac
+
+      - name: Publish to Official MCP Registry
+        run: |
+          "$RUNNER_TEMP/mcp-publisher" wait-for-npm --timeout 10m
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" publish --skip-existing

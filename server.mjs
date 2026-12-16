@@ -415,7 +415,7 @@ async function requireToken() {
   const tok = await loadToken();
   if (!tok?.access_token) {
     throw new Error(
-      'Not logged in. Run: node login.mjs',
+      'Not logged in. Run: npx -y -p anwani-mcp anwani-mcp-login',
     );
   }
   return tok.access_token;

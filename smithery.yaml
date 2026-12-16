@@ -1,6 +1,6 @@
 # Smithery — https://smithery.ai/docs
 # Lists / launches the published npm stdio bridge.
-# OAuth login is done once on the user's machine: `npx -y anwani-mcp-login`
+# OAuth login is done once on the user's machine: `npx -y -p anwani-mcp anwani-mcp-login`
 startCommand:
   type: stdio
   configSchema:
